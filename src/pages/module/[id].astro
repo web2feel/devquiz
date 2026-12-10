@@ -1,0 +1,280 @@
+---
+import Base from '../../layouts/Base.astro';
+import { MODULES, getModule, toPublic, TYPE_LABEL } from '../../lib/content';
+
+const id = Number(Astro.params.id);
+const mod = getModule(id);
+if (!mod) return new Response('Module not found', { status: 404 });
+
+// Only public fields go to the page: no reference answers.
+const questions = mod.questions.map(toPublic);
+const prev = MODULES.find((m) => m.id === id - 1);
+const next = MODULES.find((m) => m.id === id + 1);
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+---
+<Base title={`Module ${mod.id}: ${mod.title}`}>
+  <nav class="crumbs"><a href="/">← All modules</a></nav>
+  <h1>Module {mod.id}: {mod.title}</h1>
+  <p class="lede">{mod.track} · {mod.topics.join(' · ')}</p>
+
+  <div id="summary" class="summary" hidden aria-live="polite"></div>
+
+  <form id="quiz" data-module={mod.id} data-total={questions.length} novalidate>
+    {questions.map((q) => (
+      <section class="q" id={q.id} data-qid={q.id} data-type={q.type}>
+        <div class="q-head">
+          <span class="q-num">Q{q.number}</span>
+          <span class="q-type">{TYPE_LABEL[q.type]}</span>
+        </div>
+        <div class="prompt" set:html={q.promptHtml} />
+        {q.type === 'mcq' ? (
+          <div class="options" role="radiogroup" aria-label={`Q${q.number} options`}>
+            {q.optionsHtml.map((opt, i) => (
+              <label class="opt">
+                <input type="radio" name={q.id} value={LETTERS[i]} />
+                <span><b>{LETTERS[i]}.</b> <span set:html={opt} /></span>
+              </label>
+            ))}
+          </div>
+        ) : (
+          <textarea
+            name={q.id}
+            aria-label={`Answer for question ${q.number}`}
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+            placeholder={q.type === 'short' ? 'Your answer…' : 'Your answer or code…'}
+          ></textarea>
+        )}
+        <div class="result-slot"></div>
+      </section>
+    ))}
+  </form>
+
+  <div class="modnav">
+    {prev ? <a class="btn" href={`/module/${prev.id}`}>← Module {prev.id}</a> : <span></span>}
+    {next ? <a class="btn" href={`/module/${next.id}`}>Module {next.id} →</a> : <span></span>}
+  </div>
+
+  <div class="submitbar">
+    <div class="wrap">
+      <span class="info" id="info">0 / {questions.length} answered</span>
+      <button type="button" class="btn" id="retake" hidden>Retake</button>
+      <button type="button" class="btn btn-primary" id="submit">Submit</button>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import {
+    loadLocal, saveLocal, sync, schedulePush, flushPush, emptyModule, moduleScore, fmtScore, safeMd,
+    type Progress, type ModuleState, type QResult,
+  } from '../../scripts/progress';
+
+  const form = document.getElementById('quiz') as HTMLFormElement;
+  const moduleId = form.dataset.module!;
+  const total = Number(form.dataset.total);
+  const info = document.getElementById('info')!;
+  const submitBtn = document.getElementById('submit') as HTMLButtonElement;
+  const retakeBtn = document.getElementById('retake') as HTMLButtonElement;
+  const summary = document.getElementById('summary')!;
+  const sections = [...form.querySelectorAll<HTMLElement>('section.q')];
+
+  let progress: Progress = loadLocal();
+  let state: ModuleState = progress.modules[moduleId] ?? emptyModule();
+  let touched = false;
+  let grading = false;
+
+  const VERDICT: Record<string, string> = { correct: 'Correct', partial: 'Partially correct', incorrect: 'Incorrect' };
+
+  function persist() {
+    state.updatedAt = Date.now();
+    progress = loadLocal();
+    progress.modules[moduleId] = state;
+    saveLocal(progress);
+    schedulePush();
+  }
+
+  function readAnswer(sec: HTMLElement): string {
+    const qid = sec.dataset.qid!;
+    if (sec.dataset.type === 'mcq') {
+      return (form.querySelector<HTMLInputElement>(`input[name="${qid}"]:checked`)?.value) ?? '';
+    }
+    return (sec.querySelector('textarea') as HTMLTextAreaElement).value;
+  }
+
+  function writeAnswers() {
+    for (const sec of sections) {
+      const qid = sec.dataset.qid!;
+      const v = state.answers[qid] ?? '';
+      if (sec.dataset.type === 'mcq') {
+        sec.querySelectorAll<HTMLInputElement>('input[type=radio]').forEach((r) => (r.checked = r.value === v));
+      } else {
+        (sec.querySelector('textarea') as HTMLTextAreaElement).value = v;
+      }
+    }
+  }
+
+  function setLocked(locked: boolean) {
+    form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea').forEach((el) => {
+      if (el instanceof HTMLTextAreaElement) el.readOnly = locked;
+      else el.disabled = locked;
+    });
+  }
+
+  function renderResult(sec: HTMLElement, r: QResult | 'pending' | { error: string } | undefined) {
+    const slot = sec.querySelector('.result-slot')!;
+    if (!r) { slot.innerHTML = ''; return; }
+    if (r === 'pending') {
+      slot.innerHTML = '<div class="result pending">Grading…</div>';
+      return;
+    }
+    if ('error' in r) {
+      slot.innerHTML = `<div class="result error"><div class="verdict">Not graded</div>${safeMd(r.error)}<p>Submit again to retry this question.</p></div>`;
+      return;
+    }
+    const scoreTxt = `${fmtScore(r.score)} / 1`;
+    slot.innerHTML = `
+      <div class="result ${r.verdict}">
+        <div class="verdict">${VERDICT[r.verdict] ?? r.verdict} · ${scoreTxt}${r.gradedBy === 'auto' ? '' : ' · graded by Claude'}</div>
+        ${safeMd(r.feedback)}
+        <details class="ref">
+          <summary>Reference answer</summary>
+          <div class="body">${r.referenceHtml}${r.explainHtml ? `<div class="explain">${r.explainHtml}</div>` : ''}</div>
+        </details>
+      </div>`;
+  }
+
+  function renderAll() {
+    const s = moduleScore(state, total);
+    for (const sec of sections) renderResult(sec, state.results[sec.dataset.qid!]);
+    const submitted = Boolean(state.submittedAt) && s.graded === total;
+    setLocked(Boolean(state.submittedAt));
+    retakeBtn.hidden = !state.submittedAt;
+    submitBtn.hidden = submitted;
+    submitBtn.textContent = state.submittedAt && s.graded < total ? 'Retry grading' : 'Submit';
+    info.textContent = submitted
+      ? `Score: ${fmtScore(s.score)} / ${total}`
+      : `${s.answered} / ${total} answered`;
+
+    if (submitted) {
+      const pct = s.score / total;
+      const counts = { correct: 0, partial: 0, incorrect: 0 } as Record<string, number>;
+      Object.values(state.results).forEach((r) => (counts[r.verdict] = (counts[r.verdict] ?? 0) + 1));
+      summary.hidden = false;
+      summary.innerHTML = `
+        <div class="score">${fmtScore(s.score)} / ${total}</div>
+        <p>${counts.correct} correct · ${counts.partial} partial · ${counts.incorrect} incorrect</p>
+        <p>${pct >= 0.8 ? 'Strong result. Move on to the next module.' : pct >= 0.5 ? 'Decent. Read the reference answers on the ones you missed before moving on.' : 'Worth revisiting. Read every reference answer, then retake this module.'}</p>`;
+    } else {
+      summary.hidden = true;
+    }
+  }
+
+  form.addEventListener('input', (e) => {
+    if (grading || state.submittedAt) return;
+    const sec = (e.target as HTMLElement).closest<HTMLElement>('section.q');
+    if (!sec) return;
+    touched = true;
+    state.answers[sec.dataset.qid!] = readAnswer(sec);
+    persist();
+    const s = moduleScore(state, total);
+    info.textContent = `${s.answered} / ${total} answered`;
+  });
+
+  // Tab inserts two spaces in code answers; Esc then Tab leaves the field (keyboard escape hatch).
+  let escPressed = false;
+  form.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (!(t instanceof HTMLTextAreaElement) || t.readOnly) return;
+    if (e.key === 'Escape') { escPressed = true; return; }
+    if (e.key === 'Tab' && !e.shiftKey && !escPressed) {
+      e.preventDefault();
+      t.setRangeText('  ', t.selectionStart, t.selectionEnd, 'end');
+      t.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    escPressed = false;
+  });
+
+  async function grade(sec: HTMLElement): Promise<void> {
+    const qid = sec.dataset.qid!;
+    renderResult(sec, 'pending');
+    try {
+      const res = await fetch('/api/evaluate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ questionId: qid, answer: state.answers[qid] ?? '' }),
+      });
+      if (res.status === 401) { location.href = '/login'; return; }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Server error ${res.status}`);
+      state.results[qid] = data as QResult;
+      renderResult(sec, data);
+    } catch (err) {
+      renderResult(sec, { error: err instanceof Error ? err.message : 'Grading failed' });
+    }
+    persist();
+  }
+
+  async function runPool<T>(items: T[], limit: number, fn: (x: T) => Promise<void>) {
+    const queue = [...items];
+    await Promise.all(Array.from({ length: Math.min(limit, queue.length) }, async () => {
+      while (queue.length) await fn(queue.shift()!);
+    }));
+  }
+
+  submitBtn.addEventListener('click', async () => {
+    if (grading) return;
+    for (const sec of sections) state.answers[sec.dataset.qid!] = readAnswer(sec);
+    const s = moduleScore(state, total);
+    if (!state.submittedAt && s.answered < total) {
+      const ok = confirm(`${total - s.answered} question(s) are unanswered and will score 0. Submit anyway?`);
+      if (!ok) return;
+    }
+    grading = true;
+    state.submittedAt = state.submittedAt ?? Date.now();
+    persist();
+    setLocked(true);
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Grading…';
+    const todo = sections.filter((sec) => !state.results[sec.dataset.qid!]);
+    let done = 0;
+    info.textContent = `Grading 0 / ${todo.length}…`;
+    await runPool(todo, 3, async (sec) => {
+      await grade(sec);
+      done++;
+      info.textContent = `Grading ${done} / ${todo.length}…`;
+    });
+    grading = false;
+    submitBtn.disabled = false;
+    persist();
+    flushPush();
+    renderAll();
+    summary.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  retakeBtn.addEventListener('click', () => {
+    if (!confirm('Clear your answers and grades for this module and start again?')) return;
+    state = { ...emptyModule(), updatedAt: Date.now() };
+    persist();
+    writeAnswers();
+    renderAll();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  window.addEventListener('pagehide', flushPush);
+
+  writeAnswers();
+  renderAll();
+
+  // Pull the latest from other devices, unless the learner already started typing here.
+  sync().then((p) => {
+    progress = p;
+    const remote = p.modules[moduleId];
+    if (!touched && !grading && remote && remote.updatedAt >= (state.updatedAt ?? 0)) {
+      state = remote;
+      writeAnswers();
+      renderAll();
+    }
+  });
+</script>

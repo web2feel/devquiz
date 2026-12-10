@@ -1,0 +1,88 @@
+---
+import Base from '../layouts/Base.astro';
+import { MODULES } from '../lib/content';
+
+const tracks = [...new Set(MODULES.map((m) => m.track))];
+const totalQuestions = MODULES.reduce((n, m) => n + m.questions.length, 0);
+---
+<Base title="Modules">
+  <h1>Your modules</h1>
+  <p class="lede">{MODULES.length} modules · {totalQuestions} questions. Answer all 10 in a module, then submit it to have Claude grade it.</p>
+
+  <div class="stats" aria-live="polite">
+    <div class="stat"><b id="stat-done">0</b><span>modules graded</span></div>
+    <div class="stat"><b id="stat-avg">–</b><span>average score</span></div>
+    <div class="stat"><b id="stat-answered">0</b><span>questions answered</span></div>
+  </div>
+
+  <p id="continue-wrap" hidden><a id="continue" class="btn btn-primary" href="/module/1">Continue</a></p>
+
+  {tracks.map((track) => (
+    <section>
+      <h2>{track}</h2>
+      <div class="grid">
+        {MODULES.filter((m) => m.track === track).map((m) => (
+          <a class="card" href={`/module/${m.id}`} data-module={m.id} data-total={m.questions.length}>
+            <span class="num">Module {m.id}</span>
+            <span class="title">{m.title}</span>
+            <span class="topics">{m.topics.join(' · ')}</span>
+            <span class="status">
+              <span class="pill" data-role="pill">Not started</span>
+              <span class="bar"><i data-role="bar"></i></span>
+            </span>
+          </a>
+        ))}
+      </div>
+    </section>
+  ))}
+</Base>
+
+<script>
+  import { loadLocal, sync, moduleScore, fmtScore, type Progress } from '../scripts/progress';
+
+  function render(p: Progress) {
+    let done = 0;
+    let sum = 0;
+    let answeredTotal = 0;
+    let next: string | null = null;
+    document.querySelectorAll<HTMLAnchorElement>('.card[data-module]').forEach((card) => {
+      const id = card.dataset.module!;
+      const total = Number(card.dataset.total);
+      const m = p.modules[id];
+      const s = moduleScore(m, total);
+      answeredTotal += s.answered;
+      const pill = card.querySelector<HTMLElement>('[data-role=pill]')!;
+      const bar = card.querySelector<HTMLElement>('[data-role=bar]')!;
+      pill.className = 'pill';
+      if (m?.submittedAt && s.graded === total) {
+        done++;
+        sum += s.score / total;
+        const pct = s.score / total;
+        pill.textContent = `${fmtScore(s.score)} / ${total}`;
+        pill.classList.add(pct >= 0.8 ? 'good' : pct >= 0.5 ? 'mid' : 'bad');
+        bar.style.width = `${pct * 100}%`;
+      } else if (s.answered > 0) {
+        pill.textContent = `${s.answered} / ${total} answered`;
+        bar.style.width = `${(s.answered / total) * 100}%`;
+        next ??= id;
+      } else {
+        pill.textContent = 'Not started';
+        bar.style.width = '0';
+        if (!next && !(m?.submittedAt)) next = id;
+      }
+    });
+    document.getElementById('stat-done')!.textContent = String(done);
+    document.getElementById('stat-avg')!.textContent = done ? `${Math.round((sum / done) * 100)}%` : '–';
+    document.getElementById('stat-answered')!.textContent = String(answeredTotal);
+    const wrap = document.getElementById('continue-wrap')!;
+    if (next) {
+      const link = document.getElementById('continue') as HTMLAnchorElement;
+      link.href = `/module/${next}`;
+      link.textContent = `Continue with module ${next}`;
+      wrap.hidden = false;
+    }
+  }
+
+  render(loadLocal());
+  sync().then(render);
+</script>

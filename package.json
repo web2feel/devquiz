@@ -1,0 +1,21 @@
+{
+  "name": "senior-dev-quiz",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check:content": "node scripts/check-content.mjs"
+  },
+  "dependencies": {
+    "@astrojs/netlify": "^8.2.15",
+    "@netlify/blobs": "^11.1.13",
+    "astro": "^7.5.0",
+    "marked": "^18.4.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
