@@ -145,21 +145,4 @@ export function fmtScore(n: number) {
   return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, '');
 }
 
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-/** Minimal, safe Markdown for model feedback: escapes everything, then allows code and bold. */
-export function safeMd(src: string): string {
-  const parts = src.split(/```[\w-]*\n?([\s\S]*?)```/g);
-  return parts
-    .map((part, i) => {
-      if (i % 2 === 1) return `<pre><code>${esc(part.replace(/\n$/, ''))}</code></pre>`;
-      return esc(part)
-        .replace(/`([^`\n]+)`/g, '<code>$1</code>')
-        .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
-        .split(/\n{2,}/)
-        .map((p) => (p.trim() ? `<p>${p.replace(/\n/g, '<br>')}</p>` : ''))
-        .join('');
-    })
-    .join('');
-}
+export { safeMd } from '../lib/safeMd';

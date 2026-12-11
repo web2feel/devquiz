@@ -210,3 +210,8 @@ details.chat > summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
 .chat-body textarea { width: 100%; resize: vertical; }
 .chat-actions { display: flex; align-items: center; gap: 12px; }
 .chat-err { color: var(--bad); font-size: 14px; }
+.result h4, .chat-msg.assistant h4 { margin: 10px 0 4px; font-size: 15px; }
+.result ul, .result ol, .chat-msg.assistant ul, .chat-msg.assistant ol { margin: 0 0 8px; padding-left: 22px; }
+.result li, .chat-msg.assistant li { margin: 2px 0; }
+.result blockquote, .chat-msg.assistant blockquote { margin: 0 0 8px; padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
+.chat-msg.assistant pre { margin: 6px 0 8px; overflow-x: auto; }
