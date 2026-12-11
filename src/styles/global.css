@@ -215,3 +215,10 @@ details.chat > summary { cursor: pointer; font-weight: 600; font-size: 14px; pad
 .result li, .chat-msg.assistant li { margin: 2px 0; }
 .result blockquote, .chat-msg.assistant blockquote { margin: 0 0 8px; padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
 .chat-msg.assistant pre { margin: 6px 0 8px; overflow-x: auto; }
+
+/* Syntax highlighting (Shiki emits both palettes as CSS variables) */
+.shiki span { color: var(--shiki-light); }
+.shiki { tab-size: 2; }
+@media (prefers-color-scheme: dark) {
+  .shiki span { color: var(--shiki-dark); }
+}

@@ -1,6 +1,7 @@
 // Loads module markdown files (server-only). Reference answers never leave the server
 // until the learner has submitted that question for grading.
 import { Marked } from 'marked';
+import { highlightCode } from './highlight';
 
 export type QType = 'mcq' | 'output' | 'completion' | 'snippet' | 'short' | 'bug';
 
@@ -137,6 +138,9 @@ const md = new Marked({
   renderer: {
     html(token: { text: string }) {
       return escapeHtml(token.text);
+    },
+    code(token: { text: string; lang?: string }) {
+      return highlightCode(token.text, token.lang);
     },
   },
 });
