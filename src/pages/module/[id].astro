@@ -47,6 +47,7 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
           ></textarea>
         )}
         <div class="result-slot"></div>
+        <div class="chat-slot" data-chat></div>
       </section>
     ))}
   </form>
@@ -117,6 +118,7 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
   function setLocked(locked: boolean) {
     form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea').forEach((el) => {
+      if (el.closest('[data-chat]')) return;
       if (el instanceof HTMLTextAreaElement) el.readOnly = locked;
       else el.disabled = locked;
     });
@@ -130,7 +132,7 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
       return;
     }
     if ('error' in r) {
-      slot.innerHTML = `<div class="result error"><div class="verdict">Not graded</div>${safeMd(r.error)}<p>Submit again to retry this question.</p></div>`;
+      slot.innerHTML = `<div class="result error"><div class="verdict">Not graded</div>${safeMd(r.error)}<p><button type="button" class="btn retry" data-retry>Retry grading this question</button></p></div>`;
       return;
     }
     const scoreTxt = `${fmtScore(r.score)} / 1`;
@@ -145,9 +147,89 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
       </div>`;
   }
 
+  // Follow-up chat: one panel per graded question, built once so an open panel and its draft survive redraws.
+  function ensureChat(sec: HTMLElement, graded: boolean) {
+    const slot = sec.querySelector<HTMLElement>('.chat-slot')!;
+    if (!graded) { slot.innerHTML = ''; return; }
+    if (slot.firstElementChild) return;
+    const qid = sec.dataset.qid!;
+    slot.innerHTML = `
+      <details class="chat">
+        <summary>Ask a follow-up</summary>
+        <div class="chat-body">
+          <div class="chat-thread" aria-live="polite"></div>
+          <textarea rows="3" maxlength="2000" spellcheck="true" placeholder="Ask anything about this question, e.g. “Why is B wrong?”" aria-label="Follow-up question"></textarea>
+          <div class="chat-actions"><button type="button" class="btn btn-primary chat-send">Send</button><span class="chat-err" role="alert"></span></div>
+        </div>
+      </details>`;
+    const details = slot.querySelector('details')!;
+    const thread = slot.querySelector<HTMLElement>('.chat-thread')!;
+    const box = slot.querySelector('textarea')!;
+    const send = slot.querySelector<HTMLButtonElement>('.chat-send')!;
+    const err = slot.querySelector<HTMLElement>('.chat-err')!;
+
+    const draw = (msgs: { role: string; content: string }[]) => {
+      thread.replaceChildren(...msgs.map((m) => {
+        const d = document.createElement('div');
+        d.className = `chat-msg ${m.role}`;
+        if (m.role === 'user') d.textContent = m.content; // learner text is never treated as HTML
+        else d.innerHTML = safeMd(m.content);
+        return d;
+      }));
+    };
+    let loaded = false;
+    details.addEventListener('toggle', async () => {
+      if (!details.open || loaded) return;
+      loaded = true;
+      try {
+        const res = await fetch(`/api/ask?questionId=${encodeURIComponent(qid)}`);
+        if (res.status === 401) { location.href = '/login'; return; }
+        const data = await res.json();
+        if (res.ok) draw(data.messages);
+        else { err.textContent = data.error || 'Could not load earlier messages'; loaded = false; }
+      } catch { err.textContent = 'Could not load earlier messages'; loaded = false; }
+    });
+
+    async function ask() {
+      const message = box.value.trim();
+      if (!message || send.disabled) return;
+      err.textContent = '';
+      send.disabled = true;
+      send.textContent = 'Thinking…';
+      try {
+        const res = await fetch('/api/ask', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ questionId: qid, message }),
+        });
+        if (res.status === 401) { location.href = '/login'; return; }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Server error ${res.status}`);
+        loaded = true;
+        draw(data.messages);
+        box.value = '';
+        thread.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      } catch (e) {
+        err.textContent = e instanceof Error ? e.message : 'Follow-up failed'; // draft stays in the box
+      } finally {
+        send.disabled = false;
+        send.textContent = 'Send';
+      }
+    }
+    send.addEventListener('click', ask);
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void ask(); }
+    });
+  }
+
   function renderAll() {
     const s = moduleScore(state, total);
-    for (const sec of sections) renderResult(sec, state.results[sec.dataset.qid!]);
+    for (const sec of sections) {
+      const qid = sec.dataset.qid!;
+      const err = state.errors?.[qid];
+      renderResult(sec, state.results[qid] ?? (err ? { error: err } : undefined));
+      ensureChat(sec, Boolean(state.results[qid]));
+    }
     const submitted = Boolean(state.submittedAt) && s.graded === total;
     setLocked(Boolean(state.submittedAt));
     retakeBtn.hidden = !state.submittedAt;
@@ -172,6 +254,7 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
   }
 
   form.addEventListener('input', (e) => {
+    if ((e.target as HTMLElement).closest('[data-chat]')) return;
     if (grading || state.submittedAt) return;
     const sec = (e.target as HTMLElement).closest<HTMLElement>('section.q');
     if (!sec) return;
@@ -209,9 +292,12 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `Server error ${res.status}`);
       state.results[qid] = data as QResult;
+      if (state.errors) delete state.errors[qid];
       renderResult(sec, data);
     } catch (err) {
-      renderResult(sec, { error: err instanceof Error ? err.message : 'Grading failed' });
+      const message = err instanceof Error ? err.message : 'Grading failed';
+      (state.errors ??= {})[qid] = message;
+      renderResult(sec, { error: message });
     }
     persist();
   }
@@ -222,6 +308,18 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
       while (queue.length) await fn(queue.shift()!);
     }));
   }
+
+  form.addEventListener('click', async (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-retry]');
+    if (!btn || grading) return;
+    const sec = btn.closest<HTMLElement>('section.q')!;
+    grading = true;
+    btn.disabled = true;
+    await grade(sec);
+    grading = false;
+    flushPush();
+    renderAll();
+  });
 
   submitBtn.addEventListener('click', async () => {
     if (grading) return;
@@ -253,8 +351,13 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
     summary.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
-  retakeBtn.addEventListener('click', () => {
+  retakeBtn.addEventListener('click', async () => {
     if (!confirm('Clear your answers and grades for this module and start again?')) return;
+    await fetch('/api/progress/reset', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ moduleId: Number(moduleId) }),
+    }).catch(() => {});
     state = { ...emptyModule(), updatedAt: Date.now() };
     persist();
     writeAnswers();

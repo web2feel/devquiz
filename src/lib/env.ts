@@ -7,6 +7,7 @@ import {
   GITHUB_CLIENT_SECRET,
   ALLOWED_GITHUB_USERS,
   SESSION_SECRET,
+  DATABASE_URL,
 } from 'astro:env/server';
 
 const VARS: Record<string, string | undefined> = {
@@ -17,6 +18,7 @@ const VARS: Record<string, string | undefined> = {
   GITHUB_CLIENT_SECRET,
   ALLOWED_GITHUB_USERS,
   SESSION_SECRET,
+  DATABASE_URL,
 };
 
 export function env(name: keyof typeof VARS | string): string | undefined {

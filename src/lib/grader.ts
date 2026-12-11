@@ -1,5 +1,8 @@
 import type { Question } from './content';
-import { env } from './env';
+import { callClaude, GraderError } from './claude';
+import { parseGrade } from './parse';
+
+export { GraderError };
 
 export interface GradeResult {
   score: number; // 0, 0.25, 0.5, 0.75 or 1
@@ -58,68 +61,29 @@ ${answer}
 </learner_answer>`;
 }
 
-function extractJson(text: string): { score?: unknown; feedback?: unknown } {
-  const start = text.indexOf('{');
-  const end = text.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('Grader returned no JSON');
-  return JSON.parse(text.slice(start, end + 1));
-}
-
-export class GraderError extends Error {
-  constructor(message: string, public status = 502) {
-    super(message);
-  }
-}
-
 export async function gradeWithClaude(q: Question, answer: string): Promise<GradeResult> {
-  const apiKey = env('ANTHROPIC_API_KEY');
-  if (!apiKey) throw new GraderError('ANTHROPIC_API_KEY is not configured on the server', 500);
-  const model = env('ANTHROPIC_MODEL') || 'claude-sonnet-5-5';
-  const base = env('ANTHROPIC_BASE_URL') || 'https://api.anthropic.com';
-
-  const body = JSON.stringify({
-    model,
-    max_tokens: 700,
-    system: SYSTEM,
-    messages: [{ role: 'user', content: buildUserMessage(q, answer) }],
-  });
-
-  let lastErr = '';
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch(`${base}/v1/messages`, {
-      method: 'POST',
-      headers: {
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-        'content-type': 'application/json',
-      },
-      body,
-      signal: AbortSignal.timeout(25_000),
-    }).catch((e: Error) => {
-      lastErr = e.message;
-      return null;
+  const started = Date.now();
+  const BUDGET = 9000;
+  let lastErr: unknown;
+  // A reply that is not valid grade JSON is retried once if time remains.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const left = BUDGET - (Date.now() - started);
+    if (left < 1500) break;
+    const text = await callClaude({
+      system: SYSTEM,
+      messages: [{ role: 'user', content: buildUserMessage(q, answer) }],
+      maxTokens: 700,
+      budgetMs: left,
     });
-
-    if (res && res.ok) {
-      const data = (await res.json()) as { content?: { type: string; text?: string }[] };
-      const text = (data.content ?? []).filter((c) => c.type === 'text').map((c) => c.text).join('');
-      const parsed = extractJson(text);
-      const raw = Number(parsed.score);
-      const score = Number.isFinite(raw) ? Math.max(0, Math.min(1, Math.round(raw * 4) / 4)) : 0;
-      return {
-        score,
-        verdict: verdictFor(score),
-        feedback: String(parsed.feedback ?? '').slice(0, 2000),
-        gradedBy: 'claude',
-      };
+    try {
+      const { score, feedback } = parseGrade(text);
+      return { score, verdict: verdictFor(score), feedback, gradedBy: 'claude' };
+    } catch (e) {
+      lastErr = e;
     }
-
-    if (res) {
-      lastErr = `Claude API ${res.status}: ${(await res.text()).slice(0, 300)}`;
-      // Retry only on rate limits / overload / server errors.
-      if (![429, 500, 502, 503, 529].includes(res.status)) break;
-    }
-    await new Promise((r) => setTimeout(r, 800 * 2 ** attempt));
   }
-  throw new GraderError(lastErr || 'Grading failed');
+  throw new GraderError(
+    lastErr instanceof Error ? `Grader returned an unreadable reply (${lastErr.message})` : 'Grading timed out',
+    502,
+  );
 }

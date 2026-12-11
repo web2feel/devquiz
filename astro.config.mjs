@@ -18,6 +18,7 @@ export default defineConfig({
       GITHUB_CLIENT_SECRET: secret(),
       ALLOWED_GITHUB_USERS: secret(),
       SESSION_SECRET: secret(),
+      DATABASE_URL: secret(),
     },
   },
 });

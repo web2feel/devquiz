@@ -15,6 +15,8 @@ export interface ModuleState {
   results: Record<string, QResult>;
   submittedAt?: number;
   updatedAt: number;
+  /** Client-only: grading failures to show until retried. Never sent to the server. */
+  errors?: Record<string, string>;
 }
 
 export interface Progress {
@@ -50,14 +52,35 @@ export function saveLocal(p: Progress) {
   }
 }
 
+/**
+ * Merge server progress into local. Grades always come from the server (it is the only writer).
+ * A module the server has locked as submitted wins outright; otherwise the newer answers win.
+ */
 export function merge(a: Progress, b: Progress | null | undefined): Progress {
   if (!b?.modules) return a;
   const out: Progress = { version: 1, modules: { ...a.modules } };
-  for (const [id, m] of Object.entries(b.modules)) {
+  for (const [id, remote] of Object.entries(b.modules)) {
     const mine = out.modules[id];
-    if (!mine || (m.updatedAt ?? 0) > (mine.updatedAt ?? 0)) out.modules[id] = m;
+    if (!mine) {
+      out.modules[id] = remote;
+    } else if (remote.submittedAt != null) {
+      out.modules[id] = { ...remote, errors: undefined };
+    } else if ((remote.updatedAt ?? 0) > (mine.updatedAt ?? 0)) {
+      out.modules[id] = { ...remote, results: { ...mine.results, ...remote.results } };
+    } else {
+      out.modules[id] = { ...mine, results: { ...mine.results, ...remote.results } };
+    }
   }
   return out;
+}
+
+/** What the server accepts: answers and the submitted flag only. Grades are written by /api/evaluate. */
+function forServer(p: Progress) {
+  const modules: Record<string, { answers: Record<string, string>; submittedAt?: number; updatedAt: number }> = {};
+  for (const [id, m] of Object.entries(p.modules)) {
+    modules[id] = { answers: m.answers, submittedAt: m.submittedAt, updatedAt: m.updatedAt };
+  }
+  return { version: 1, modules };
 }
 
 let remoteAvailable = true;
@@ -83,7 +106,7 @@ export async function sync(): Promise<Progress> {
     await fetch('/api/progress', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(merged),
+      body: JSON.stringify(forServer(merged)),
       keepalive: true,
     });
   } catch {

@@ -5,7 +5,7 @@
 - multiple-choice answers are graded instantly on the server
 - everything else (guess the output, code completion, snippets, short answers, spot the bug) is graded by Claude against a reference answer
 
-Built with Astro (server output) on Netlify. Sign-in is GitHub OAuth, limited to an allowlist of usernames. Progress is saved per GitHub user in Netlify Blobs, so it follows you across devices.
+Built with Astro (server output) on Netlify. Sign-in is GitHub OAuth, limited to an allowlist of usernames. Answers, grades and follow-up chats are saved per GitHub user in Neon Postgres, so they follow you across devices. After a question is graded you can ask Claude follow-up questions about it.
 
 ## How it stays safe
 
@@ -48,6 +48,7 @@ In Netlify, go to **Site configuration → Environment variables** and add these
 | `GITHUB_CLIENT_ID` | From step 3 |
 | `GITHUB_CLIENT_SECRET` | From step 3 |
 | `ALLOWED_GITHUB_USERS` | Your GitHub username (comma-separate more) |
+| `DATABASE_URL` | Neon connection string for the production (`main`) branch, from the Neon console → Connect. Create the tables once with `scripts/schema.sql`. |
 | `SESSION_SECRET` | A random string of 32+ characters: `openssl rand -hex 32` |
 | `ANTHROPIC_MODEL` | Optional. Defaults to `claude-sonnet-5-5` |
 
