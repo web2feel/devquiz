@@ -1,6 +1,6 @@
 # Senior Dev Quiz
 
-200 senior-level questions on HTML, CSS, JavaScript (ES6+) and React, in 20 modules of 10 questions. You submit each module when you finish it:
+400 questions on HTML, CSS, JavaScript (ES6+) and React at two levels, **Mid** and **Senior**: 20 modules of 10 questions each per level. Pick a level with the switch on the home page; progress and scores are separate per level. You submit each module when you finish it:
 
 - multiple-choice answers are graded instantly on the server
 - everything else (guess the output, code completion, snippets, short answers, spot the bug) is graded by Claude against a reference answer
@@ -51,6 +51,7 @@ In Netlify, go to **Site configuration → Environment variables** and add these
 | `DATABASE_URL` | Neon connection string for the production (`main`) branch, from the Neon console → Connect. Create the tables once with `scripts/schema.sql`. |
 | `SESSION_SECRET` | A random string of 32+ characters: `openssl rand -hex 32` |
 | `ANTHROPIC_MODEL` | Optional. Defaults to `claude-sonnet-5-5` |
+| `ANTHROPIC_MODEL_LIGHT` | Optional. A cheaper model (e.g. `claude-haiku-5-5`) for output, completion and short-answer questions. Snippet and bug questions keep `ANTHROPIC_MODEL`. Compare first with `npm run compare:graders`. |
 
 Then trigger a redeploy (**Deploys → Trigger deploy**). Environment variables only apply to new deploys.
 
@@ -70,7 +71,7 @@ For local sign-in, create a second GitHub OAuth app with the callback `http://lo
 
 ## Editing questions
 
-Questions live in `src/data/modules/01.md` … `20.md`. Each file has frontmatter and 10 question blocks:
+Questions live in `src/data/modules/`. Senior modules are `01.md` … `20.md`. Mid modules are `101.md` … `120.md` (same title, track and topics as module `id-100`, plus a `level: mid` frontmatter line); `src/lib/levels.ts` is the only place that reads this id range. `npm run check:content -- --strict` checks all 40. Each file has frontmatter and 10 question blocks:
 
 ````md
 ---

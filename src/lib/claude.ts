@@ -1,4 +1,5 @@
 import { env } from './env';
+import { DEFAULT_MODEL } from './models';
 
 export class GraderError extends Error {
   constructor(message: string, public status = 502) {
@@ -20,10 +21,12 @@ export async function callClaude(opts: {
   messages: ClaudeMessage[];
   maxTokens: number;
   budgetMs: number;
+  /** Overrides ANTHROPIC_MODEL for this call. */
+  model?: string;
 }): Promise<string> {
   const apiKey = env('ANTHROPIC_API_KEY');
   if (!apiKey) throw new GraderError('ANTHROPIC_API_KEY is not configured on the server', 500);
-  const model = env('ANTHROPIC_MODEL') || 'claude-sonnet-5-5';
+  const model = opts.model || env('ANTHROPIC_MODEL') || DEFAULT_MODEL;
   const base = env('ANTHROPIC_BASE_URL') || 'https://api.anthropic.com';
   const deadline = Date.now() + opts.budgetMs;
   const body = JSON.stringify({

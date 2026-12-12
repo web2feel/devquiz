@@ -6,7 +6,7 @@
   NODE_VERSION = "22"
   # ANTHROPIC_MODEL is just a model id (also the default in src/lib/grader.ts and the README),
   # not a secret, so the scanner shouldn't fail the build when it appears in repo files.
-  SECRETS_SCAN_OMIT_KEYS = "ANTHROPIC_MODEL"
+  SECRETS_SCAN_OMIT_KEYS = "ANTHROPIC_MODEL,ANTHROPIC_MODEL_LIGHT"
 
 [[headers]]
   for = "/*"

@@ -13,6 +13,7 @@ export default defineConfig({
     schema: {
       ANTHROPIC_API_KEY: secret(),
       ANTHROPIC_MODEL: secret(),
+      ANTHROPIC_MODEL_LIGHT: secret(),
       ANTHROPIC_BASE_URL: secret(),
       GITHUB_CLIENT_ID: secret(),
       GITHUB_CLIENT_SECRET: secret(),

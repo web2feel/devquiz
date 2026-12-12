@@ -1,22 +1,27 @@
 ---
 import Base from '../../layouts/Base.astro';
 import { MODULES, getModule, toPublic, TYPE_LABEL } from '../../lib/content';
+import { isValidModuleId, levelOf, displayNumber, LEVEL_LABEL } from '../../lib/levels';
 
 const id = Number(Astro.params.id);
-const mod = getModule(id);
+const mod = isValidModuleId(id) ? getModule(id) : undefined;
 if (!mod) return new Response('Module not found', { status: 404 });
 
 // Only public fields go to the page: no reference answers.
 const questions = mod.questions.map(toPublic);
-const prev = MODULES.find((m) => m.id === id - 1);
-const next = MODULES.find((m) => m.id === id + 1);
+const sameLevel = (m: { id: number }) => levelOf(m.id) === mod.level;
+const prev = MODULES.find((m) => m.id === id - 1 && sameLevel(m));
+const next = MODULES.find((m) => m.id === id + 1 && sameLevel(m));
+const num = displayNumber(mod.id);
+const levelLabel = LEVEL_LABEL[mod.level];
 const pad = (n: number) => String(n).padStart(2, '0');
 ---
-<Base title={`Module ${mod.id}: ${mod.title}`} bare plain>
+<Base title={`${levelLabel} module ${num}: ${mod.title}`} bare plain>
   <!-- Answering header -->
   <div class="focus-head wrap" id="focus-head">
     <div class="row">
-      <a class="crumb" href="/">← {pad(mod.id)} · {mod.title}</a>
+      <a class="crumb" href="/">← {pad(num)} · {mod.title}</a>
+      <span class="level-chip">{levelLabel}</span>
       <div class="head-actions">
         <span class="info" id="info"></span>
         <span class="counter" id="counter"></span>
@@ -28,7 +33,8 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
   <!-- Review header -->
   <div class="wrap review-bar" id="review-bar" hidden>
-    <a class="crumb" href="/">← {pad(mod.id)} · {mod.title}</a>
+    <a class="crumb" href="/">← {pad(num)} · {mod.title}</a>
+      <span class="level-chip">{levelLabel}</span>
     <span class="spacer"></span>
     <button type="button" class="btn btn-sm" id="retry-all" hidden>Retry grading</button>
     <button type="button" class="btn btn-sm" id="retake" hidden>Retake</button>
@@ -42,8 +48,8 @@ const pad = (n: number) => String(n).padStart(2, '0');
       </div>
       <div class="chips" id="chips" role="group" aria-label="Questions"></div>
       <div class="modnav">
-        {prev ? <a class="btn btn-sm" href={`/module/${prev.id}`}>← Module {prev.id}</a> : null}
-        {next ? <a class="btn btn-sm" href={`/module/${next.id}`}>Module {next.id} →</a> : null}
+        {prev ? <a class="btn btn-sm" href={`/module/${prev.id}`}>← Module {displayNumber(prev.id)}</a> : null}
+        {next ? <a class="btn btn-sm" href={`/module/${next.id}`}>Module {displayNumber(next.id)} →</a> : null}
       </div>
     </aside>
 

@@ -44,7 +44,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   try {
-    const result = question.type === 'mcq' ? gradeMcq(question, answer) : await gradeWithClaude(question, answer);
+    const result = question.type === 'mcq' ? gradeMcq(question, answer) : await gradeWithClaude(question, answer, found.module.level);
     await persist(result);
     return json({ ...result, ...reveal });
   } catch (e) {

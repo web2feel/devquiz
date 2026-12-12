@@ -1,18 +1,24 @@
 ---
 import Base from '../layouts/Base.astro';
 import { MODULES } from '../lib/content';
+import { LEVELS, LEVEL_LABEL, displayNumber, levelOf } from '../lib/levels';
 
-const tracks = [...new Set(MODULES.map((m) => m.track))];
+const tracksOf = (level: string) => [...new Set(MODULES.filter((m) => m.level === level).map((m) => m.track))];
+const totalOf = (level: string) => MODULES.filter((m) => m.level === level).reduce((n, m) => n + m.questions.length, 0);
 const shortTrack = (t: string) => (t.startsWith('HTML') ? 'HTML, CSS and core JavaScript' : t.replace('(ES6+)', '').trim());
-const totalQuestions = MODULES.reduce((n, m) => n + m.questions.length, 0);
+const first = MODULES.find((m) => m.level === 'senior') ?? MODULES[0];
 const pad = (n: number) => String(n).padStart(2, '0');
 ---
 <Base title="Modules">
+  <div class="level-switch" role="group" aria-label="Difficulty level">
+    {LEVELS.map((l) => <button type="button" class="level-opt" data-level-btn={l} aria-pressed="false">{LEVEL_LABEL[l]}</button>)}
+  </div>
+
   <section class="hero">
     <div class="kicker" id="hero-kicker">Start · Module 01</div>
-    <h1 id="hero-title">{MODULES[0].title}</h1>
+    <h1 id="hero-title">{first.title}</h1>
     <div class="hero-row">
-      <a id="hero-cta" class="btn btn-primary" href="/module/1" style="min-height:52px;padding:0 26px;font-size:17px">Start <span aria-hidden="true">→</span></a>
+      <a id="hero-cta" class="btn btn-primary" href={`/module/${first.id}`} style="min-height:52px;padding:0 26px;font-size:17px">Start <span aria-hidden="true">→</span></a>
       <div class="hero-prog" id="hero-prog" hidden>
         <div class="segs" id="hero-segs"></div>
         <span id="hero-prog-text"></span>
@@ -21,28 +27,36 @@ const pad = (n: number) => String(n).padStart(2, '0');
     <div class="numbers" aria-live="polite">
       <div><b id="stat-done">0</b><span>Graded</span></div>
       <div><b id="stat-avg">–</b><span>Average</span></div>
-      <div><b><span id="stat-answered">0</span><i>/{totalQuestions}</i></b><span>Answered</span></div>
+      <div><b><span id="stat-answered">0</span><i id="stat-total">/{totalOf('senior')}</i></b><span>Answered</span></div>
     </div>
   </section>
 
+  <p class="empty" id="empty" hidden>No questions for this level yet.</p>
+
   <section class="map" aria-label="All modules">
     <div class="label">All modules</div>
-    {tracks.map((track) => (
-      <div class="track">
-        <div class="track-name">{shortTrack(track)}</div>
-        <div class="tiles">
-          {MODULES.filter((m) => m.track === track).map((m) => (
-            <button
-              type="button"
-              class="tile"
-              data-module={m.id}
-              data-total={m.questions.length}
-              data-title={m.title}
-              data-topics={m.topics.join(' · ')}
-              aria-label={`Module ${m.id}: ${m.title}`}
-            >{pad(m.id)}</button>
-          ))}
-        </div>
+    {LEVELS.map((level) => (
+      <div class="level-group" data-level={level} data-total-questions={totalOf(level)} hidden>
+        {tracksOf(level).map((track) => (
+          <div class="track">
+            <div class="track-name">{shortTrack(track)}</div>
+            <div class="tiles">
+              {MODULES.filter((m) => m.level === level && m.track === track).map((m) => (
+                <button
+                  type="button"
+                  class="tile"
+                  data-module={m.id}
+                  data-level={level}
+                  data-number={displayNumber(m.id)}
+                  data-total={m.questions.length}
+                  data-title={m.title}
+                  data-topics={m.topics.join(' · ')}
+                  aria-label={`${LEVEL_LABEL[level]} module ${displayNumber(m.id)}: ${m.title}`}
+                >{pad(displayNumber(m.id))}</button>
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
     ))}
 
@@ -59,8 +73,12 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 <script>
   import { loadLocal, sync, moduleScore, fmtScore, type Progress } from '../scripts/progress';
+  import { getLevel, setLevel } from '../scripts/level';
+  import type { Level } from '../lib/levels';
 
-  const tiles = [...document.querySelectorAll<HTMLButtonElement>('.tile[data-module]')];
+  const allTiles = [...document.querySelectorAll<HTMLButtonElement>('.tile[data-module]')];
+  let level: Level = getLevel();
+  let tiles = allTiles.filter((t) => t.dataset.level === level);
   const $ = (id: string) => document.getElementById(id)!;
   const pad = (s: string | number) => String(s).padStart(2, '0');
   let selected: string | null = null;
@@ -81,13 +99,30 @@ const pad = (n: number) => String(n).padStart(2, '0');
     const t = tiles.find((x) => x.dataset.module === id)!;
     tiles.forEach((x) => x.classList.toggle('sel', x === t));
     const st = status(p, id, Number(t.dataset.total));
-    $('detail-label').textContent = `Module ${pad(id)} · ${st.text}`;
+    $('detail-label').textContent = `Module ${pad(t.dataset.number!)} · ${st.text}`;
     $('detail-title').textContent = t.dataset.title ?? '';
     $('detail-topics').textContent = t.dataset.topics ?? '';
     ($('detail-open') as HTMLAnchorElement).href = `/module/${id}`;
   }
 
   function render(p: Progress) {
+    tiles = allTiles.filter((t) => t.dataset.level === level);
+    document.querySelectorAll<HTMLElement>('.level-group').forEach((g) => { g.hidden = g.dataset.level !== level; });
+    document.querySelectorAll<HTMLButtonElement>('[data-level-btn]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.levelBtn === level)));
+    const group = document.querySelector<HTMLElement>(`.level-group[data-level="${level}"]`)!;
+    $('stat-total').textContent = `/${group.dataset.totalQuestions}`;
+    const none = tiles.length === 0;
+    $('empty').hidden = !none;
+    ($('hero-cta') as HTMLAnchorElement).toggleAttribute('hidden', none);
+    document.querySelector<HTMLElement>('.map')!.hidden = none;
+    if (none) {
+      $('hero-kicker').textContent = 'Coming soon';
+      $('hero-title').textContent = 'No modules at this level yet';
+      $('hero-prog').hidden = true;
+      $('stat-done').textContent = '0'; $('stat-avg').textContent = '–'; $('stat-answered').textContent = '0';
+      return;
+    }
+    if (selected && !tiles.some((t) => t.dataset.module === selected)) selected = null;
     let done = 0, sum = 0, answered = 0;
     let next: string | null = null;
     for (const t of tiles) {
@@ -107,7 +142,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
     const ct = tiles.find((x) => x.dataset.module === cur)!;
     const total = Number(ct.dataset.total);
     const st = status(p, cur, total);
-    $('hero-kicker').textContent = `${st.kind === 'doing' ? 'Continue' : 'Start'} · Module ${pad(cur)}`;
+    $('hero-kicker').textContent = `${st.kind === 'doing' ? 'Continue' : 'Start'} · ${level === 'mid' ? 'Mid' : 'Senior'} · Module ${pad(ct.dataset.number!)}`;
     $('hero-title').textContent = ct.dataset.title ?? '';
     const cta = $('hero-cta') as HTMLAnchorElement;
     cta.href = `/module/${cur}`;
@@ -124,6 +159,17 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
   let progress = loadLocal();
   tiles.forEach((t) => t.addEventListener('click', () => select(progress, t.dataset.module!)));
+  document.querySelectorAll<HTMLButtonElement>('[data-level-btn]').forEach((b) =>
+    b.addEventListener('click', () => {
+      level = b.dataset.levelBtn as Level;
+      setLevel(level);
+      const u = new URL(location.href);
+      u.searchParams.set('level', level);
+      history.replaceState(null, '', u);
+      selected = null;
+      render(progress);
+    }),
+  );
   render(progress);
   sync().then((p) => { progress = p; render(p); });
 </script>

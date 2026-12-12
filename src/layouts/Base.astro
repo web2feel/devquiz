@@ -14,13 +14,13 @@ const user = Astro.locals.user;
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;700&display=swap" />
-    <title>{title} · Senior Dev Quiz</title>
+    <title>{title} · Dev Quiz</title>
   </head>
   <body data-user={user?.login ?? ''}>
     {!bare && (
       <header class="topbar">
         <div class="wrap">
-          <a class="brand" href="/">Senior Dev Quiz</a>
+          <a class="brand" href="/">Dev Quiz</a>
           <span class="spacer"></span>
           {user && (
             <div class="user">
