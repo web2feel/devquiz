@@ -10,60 +10,114 @@ if (!mod) return new Response('Module not found', { status: 404 });
 const questions = mod.questions.map(toPublic);
 const prev = MODULES.find((m) => m.id === id - 1);
 const next = MODULES.find((m) => m.id === id + 1);
-const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+const pad = (n: number) => String(n).padStart(2, '0');
 ---
-<Base title={`Module ${mod.id}: ${mod.title}`}>
-  <nav class="crumbs"><a href="/">← All modules</a></nav>
-  <h1>Module {mod.id}: {mod.title}</h1>
-  <p class="lede">{mod.track} · {mod.topics.join(' · ')}</p>
-
-  <div id="summary" class="summary" hidden aria-live="polite"></div>
-
-  <form id="quiz" data-module={mod.id} data-total={questions.length} novalidate>
-    {questions.map((q) => (
-      <section class="q" id={q.id} data-qid={q.id} data-type={q.type}>
-        <div class="q-head">
-          <span class="q-num">Q{q.number}</span>
-          <span class="q-type">{TYPE_LABEL[q.type]}</span>
-        </div>
-        <div class="prompt" set:html={q.promptHtml} />
-        {q.type === 'mcq' ? (
-          <div class="options" role="radiogroup" aria-label={`Q${q.number} options`}>
-            {q.optionsHtml.map((opt, i) => (
-              <label class="opt">
-                <input type="radio" name={q.id} value={LETTERS[i]} />
-                <span><b>{LETTERS[i]}.</b> <span set:html={opt} /></span>
-              </label>
-            ))}
-          </div>
-        ) : (
-          <textarea
-            name={q.id}
-            aria-label={`Answer for question ${q.number}`}
-            spellcheck="false"
-            autocapitalize="off"
-            autocomplete="off"
-            placeholder={q.type === 'short' ? 'Your answer…' : 'Your answer or code…'}
-          ></textarea>
-        )}
-        <div class="result-slot"></div>
-        <div class="chat-slot" data-chat></div>
-      </section>
-    ))}
-  </form>
-
-  <div class="modnav">
-    {prev ? <a class="btn" href={`/module/${prev.id}`}>← Module {prev.id}</a> : <span></span>}
-    {next ? <a class="btn" href={`/module/${next.id}`}>Module {next.id} →</a> : <span></span>}
+<Base title={`Module ${mod.id}: ${mod.title}`} bare plain>
+  <!-- Answering header -->
+  <div class="focus-head wrap" id="focus-head">
+    <div class="row">
+      <a class="crumb" href="/">← {pad(mod.id)} · {mod.title}</a>
+      <div class="head-actions">
+        <span class="info" id="info"></span>
+        <span class="counter" id="counter"></span>
+        <button type="button" class="btn btn-sm" id="submit">Submit</button>
+      </div>
+    </div>
+    <div class="segs" id="segs" role="group" aria-label="Questions"></div>
   </div>
 
-  <div class="submitbar">
-    <div class="wrap">
-      <span class="info" id="info">0 / {questions.length} answered</span>
-      <button type="button" class="btn" id="retake" hidden>Retake</button>
-      <button type="button" class="btn btn-primary" id="submit">Submit</button>
+  <!-- Review header -->
+  <div class="wrap review-bar" id="review-bar" hidden>
+    <a class="crumb" href="/">← {pad(mod.id)} · {mod.title}</a>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm" id="retry-all" hidden>Retry grading</button>
+    <button type="button" class="btn btn-sm" id="retake" hidden>Retake</button>
+  </div>
+
+  <div class="shell" id="shell">
+    <aside class="score-col" id="score-col" hidden aria-live="polite">
+      <div>
+        <div class="score-big" id="score-big">–</div>
+        <div class="score-sub" id="score-sub"></div>
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="Questions"></div>
+      <div class="modnav">
+        {prev ? <a class="btn btn-sm" href={`/module/${prev.id}`}>← Module {prev.id}</a> : null}
+        {next ? <a class="btn btn-sm" href={`/module/${next.id}`}>Module {next.id} →</a> : null}
+      </div>
+    </aside>
+
+    <div class="stage-main">
+      <form id="quiz" data-module={mod.id} data-total={questions.length} novalidate>
+        {questions.map((q) => (
+          <section class="q" id={q.id} data-qid={q.id} data-type={q.type}>
+            <div class="kicker">Q{q.number} · {TYPE_LABEL[q.type]}</div>
+            <div class="prompt" set:html={q.promptHtml} />
+            <div class="answer-area">
+              {q.type === 'mcq' ? (
+                <div class="options" role="radiogroup" aria-label={`Q${q.number} options`}>
+                  {q.optionsHtml.map((opt, i) => (
+                    <label class="opt">
+                      <input type="radio" name={q.id} value={'ABCDEF'[i]} />
+                      <span class="key">{i + 1}</span>
+                      <span class="otext" set:html={opt} />
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <textarea
+                  name={q.id}
+                  rows={q.type === 'short' ? 4 : 7}
+                  aria-label={`Answer for question ${q.number}`}
+                  spellcheck="false"
+                  autocapitalize="off"
+                  autocomplete="off"
+                  placeholder={q.type === 'short' ? 'Your answer…' : 'Your answer or code…'}
+                ></textarea>
+              )}
+              {q.type !== 'mcq' && q.type !== 'short' ? <div class="hint">Tab indents · Esc then Tab leaves the field</div> : null}
+            </div>
+            <div class="result-slot"></div>
+          </section>
+        ))}
+      </form>
     </div>
   </div>
+
+  <div class="stepbar" id="stepbar">
+    <div class="inner">
+      <button type="button" class="btn btn-back" id="back">← Back</button>
+      <button type="button" class="btn btn-primary" id="next" style="min-width:140px">Next <kbd>↵</kbd></button>
+    </div>
+  </div>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Submit module?</h2>
+    <p id="confirm-text"></p>
+    <div class="row">
+      <button type="button" class="btn" id="confirm-cancel">Keep going</button>
+      <button type="button" class="btn btn-primary" id="confirm-ok">Submit</button>
+    </div>
+  </dialog>
+
+  <div class="backdrop" id="backdrop" hidden></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-label="Ask Claude" hidden>
+    <div class="drawer-head">
+      <div>
+        <div class="kicker" id="drawer-kicker"></div>
+        <div class="used" id="drawer-used"></div>
+      </div>
+      <button type="button" class="btn btn-sm" id="drawer-close" aria-label="Close">×</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+    <div class="drawer-foot">
+      <div class="composer">
+        <textarea id="drawer-input" rows="2" maxlength="2000" aria-label="Follow-up question" placeholder="Ask a follow-up…"></textarea>
+        <button type="button" class="btn btn-primary" id="drawer-send">Send</button>
+      </div>
+      <div class="err" id="drawer-err" role="alert"></div>
+    </div>
+  </aside>
 </Base>
 
 <script>
@@ -72,21 +126,33 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
     type Progress, type ModuleState, type QResult,
   } from '../../scripts/progress';
 
-  const form = document.getElementById('quiz') as HTMLFormElement;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const form = $<HTMLFormElement>('quiz');
   const moduleId = form.dataset.module!;
   const total = Number(form.dataset.total);
-  const info = document.getElementById('info')!;
-  const submitBtn = document.getElementById('submit') as HTMLButtonElement;
-  const retakeBtn = document.getElementById('retake') as HTMLButtonElement;
-  const summary = document.getElementById('summary')!;
   const sections = [...form.querySelectorAll<HTMLElement>('section.q')];
+  const submitBtn = $<HTMLButtonElement>('submit');
+  const retakeBtn = $<HTMLButtonElement>('retake');
+  const retryAllBtn = $<HTMLButtonElement>('retry-all');
+  const backBtn = $<HTMLButtonElement>('back');
+  const nextBtn = $<HTMLButtonElement>('next');
+  const dlg = $<HTMLDialogElement>('confirm');
 
   let progress: Progress = loadLocal();
   let state: ModuleState = progress.modules[moduleId] ?? emptyModule();
   let touched = false;
   let grading = false;
+  let cur = Math.max(0, sections.findIndex((s) => !(state.answers[s.dataset.qid!] ?? '').trim()));
+  if (state.submittedAt) cur = 0;
 
-  const VERDICT: Record<string, string> = { correct: 'Correct', partial: 'Partially correct', incorrect: 'Incorrect' };
+  const VERDICT: Record<string, { mark: string; text: string }> = {
+    correct: { mark: '✓', text: 'Correct' },
+    partial: { mark: '½', text: 'Partial' },
+    incorrect: { mark: '✕', text: 'Incorrect' },
+  };
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const qidAt = (i: number) => sections[i].dataset.qid!;
+  const hasAnswer = (qid: string) => Boolean((state.answers[qid] ?? '').trim());
 
   function persist() {
     state.updatedAt = Date.now();
@@ -97,17 +163,15 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
   }
 
   function readAnswer(sec: HTMLElement): string {
-    const qid = sec.dataset.qid!;
     if (sec.dataset.type === 'mcq') {
-      return (form.querySelector<HTMLInputElement>(`input[name="${qid}"]:checked`)?.value) ?? '';
+      return (form.querySelector<HTMLInputElement>(`input[name="${sec.dataset.qid}"]:checked`)?.value) ?? '';
     }
     return (sec.querySelector('textarea') as HTMLTextAreaElement).value;
   }
 
   function writeAnswers() {
     for (const sec of sections) {
-      const qid = sec.dataset.qid!;
-      const v = state.answers[qid] ?? '';
+      const v = state.answers[sec.dataset.qid!] ?? '';
       if (sec.dataset.type === 'mcq') {
         sec.querySelectorAll<HTMLInputElement>('input[type=radio]').forEach((r) => (r.checked = r.value === v));
       } else {
@@ -118,154 +182,155 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
   function setLocked(locked: boolean) {
     form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea').forEach((el) => {
-      if (el.closest('[data-chat]')) return;
       if (el instanceof HTMLTextAreaElement) el.readOnly = locked;
       else el.disabled = locked;
     });
   }
 
+  /* ---------- Result rendering (review mode) ---------- */
+
+  function youBlock(sec: HTMLElement): string {
+    const qid = sec.dataset.qid!;
+    const ans = state.answers[qid] ?? '';
+    const type = sec.dataset.type;
+    let body: string;
+    if (type === 'mcq') {
+      const opt = sec.querySelector<HTMLInputElement>(`input[value="${CSS.escape(ans)}"]`)?.closest('.opt');
+      const text = opt?.querySelector('.otext')?.textContent?.trim();
+      body = ans ? `<div class="val">${esc(ans)}${text ? ` · ${esc(text)}` : ''}</div>` : '<div class="val">No answer</div>';
+    } else if (!ans.trim()) {
+      body = '<div class="val">No answer</div>';
+    } else if (type === 'snippet' || type === 'completion' || type === 'bug' || (type !== 'short' && ans.includes('\n'))) {
+      body = `<pre class="val"><code>${esc(ans)}</code></pre>`;
+    } else {
+      body = `<div class="val">${esc(ans)}</div>`;
+    }
+    return `<div class="you"><div class="label">You</div>${body}</div>`;
+  }
+
   function renderResult(sec: HTMLElement, r: QResult | 'pending' | { error: string } | undefined) {
     const slot = sec.querySelector('.result-slot')!;
     if (!r) { slot.innerHTML = ''; return; }
+    const you = youBlock(sec);
     if (r === 'pending') {
-      slot.innerHTML = '<div class="result pending">Grading…</div>';
+      slot.innerHTML = `${you}<div class="result pending"><div class="vrow"><span class="vmark">…</span><span class="vtext">Grading</span></div></div>`;
       return;
     }
     if ('error' in r) {
-      slot.innerHTML = `<div class="result error"><div class="verdict">Not graded</div>${safeMd(r.error)}<p><button type="button" class="btn retry" data-retry>Retry grading this question</button></p></div>`;
+      slot.innerHTML = `${you}<div class="result error"><div class="vrow"><span class="vmark">…</span><span class="vtext">Not graded yet</span></div><div class="fb">${safeMd(r.error)}</div><div class="actions"><button type="button" class="btn btn-sm" data-retry style="border-color:var(--accent);color:var(--accent-text)">Retry grading</button></div></div>`;
       return;
     }
-    const scoreTxt = `${fmtScore(r.score)} / 1`;
+    const v = VERDICT[r.verdict] ?? VERDICT.incorrect;
     slot.innerHTML = `
+      ${you}
       <div class="result ${r.verdict}">
-        <div class="verdict">${VERDICT[r.verdict] ?? r.verdict} · ${scoreTxt}${r.gradedBy === 'auto' ? '' : ' · graded by Claude'}</div>
-        ${safeMd(r.feedback)}
-        <details class="ref">
-          <summary>Reference answer</summary>
-          <div class="body">${r.referenceHtml}${r.explainHtml ? `<div class="explain">${r.explainHtml}</div>` : ''}</div>
-        </details>
+        <div class="vrow">
+          <span class="vmark">${v.mark}</span>
+          <span class="vtext">${v.text} · ${fmtScore(r.score)}</span>
+          ${r.gradedBy === 'auto' ? '' : '<span class="by">graded by Claude</span>'}
+        </div>
+        <div class="fb">${safeMd(r.feedback)}</div>
+      </div>
+      <div class="refbox" hidden>
+        <div class="label">Reference</div>
+        <div class="body">${r.referenceHtml}</div>
+        ${r.explainHtml ? `<div class="body explain">${r.explainHtml}</div>` : ''}
+      </div>
+      <div class="actions">
+        <button type="button" class="btn" data-ref>Reference answer</button>
+        <button type="button" class="btn btn-primary" data-ask>Ask Claude</button>
       </div>`;
   }
 
-  // Follow-up chat: one panel per graded question, built once so an open panel and its draft survive redraws.
-  function ensureChat(sec: HTMLElement, graded: boolean) {
-    const slot = sec.querySelector<HTMLElement>('.chat-slot')!;
-    if (!graded) { slot.innerHTML = ''; return; }
-    if (slot.firstElementChild) return;
-    const qid = sec.dataset.qid!;
-    slot.innerHTML = `
-      <details class="chat">
-        <summary>Ask a follow-up</summary>
-        <div class="chat-body">
-          <div class="chat-thread" aria-live="polite"></div>
-          <textarea rows="3" maxlength="2000" spellcheck="true" placeholder="Ask anything about this question, e.g. “Why is B wrong?”" aria-label="Follow-up question"></textarea>
-          <div class="chat-actions"><button type="button" class="btn btn-primary chat-send">Send</button><span class="chat-err" role="alert"></span></div>
-        </div>
-      </details>`;
-    const details = slot.querySelector('details')!;
-    const thread = slot.querySelector<HTMLElement>('.chat-thread')!;
-    const box = slot.querySelector('textarea')!;
-    const send = slot.querySelector<HTMLButtonElement>('.chat-send')!;
-    const err = slot.querySelector<HTMLElement>('.chat-err')!;
+  /* ---------- Stepper, segments, chips ---------- */
 
-    const draw = (msgs: { role: string; content: string }[]) => {
-      thread.replaceChildren(...msgs.map((m) => {
-        const d = document.createElement('div');
-        d.className = `chat-msg ${m.role}`;
-        if (m.role === 'user') d.textContent = m.content; // learner text is never treated as HTML
-        else d.innerHTML = safeMd(m.content);
-        return d;
-      }));
-    };
-    let loaded = false;
-    details.addEventListener('toggle', async () => {
-      if (!details.open || loaded) return;
-      loaded = true;
-      try {
-        const res = await fetch(`/api/ask?questionId=${encodeURIComponent(qid)}`);
-        if (res.status === 401) { location.href = '/login'; return; }
-        const data = await res.json();
-        if (res.ok) draw(data.messages);
-        else { err.textContent = data.error || 'Could not load earlier messages'; loaded = false; }
-      } catch { err.textContent = 'Could not load earlier messages'; loaded = false; }
-    });
+  function renderSegs() {
+    $('segs').innerHTML = sections
+      .map((s, i) => {
+        const cls = i === cur ? 'cur' : hasAnswer(s.dataset.qid!) ? 'on' : '';
+        return `<button type="button" class="seg ${cls}" data-go="${i}" aria-label="Question ${i + 1}${hasAnswer(s.dataset.qid!) ? ', answered' : ''}"></button>`;
+      })
+      .join('');
+  }
 
-    async function ask() {
-      const message = box.value.trim();
-      if (!message || send.disabled) return;
-      err.textContent = '';
-      send.disabled = true;
-      send.textContent = 'Thinking…';
-      try {
-        const res = await fetch('/api/ask', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ questionId: qid, message }),
-        });
-        if (res.status === 401) { location.href = '/login'; return; }
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `Server error ${res.status}`);
-        loaded = true;
-        draw(data.messages);
-        box.value = '';
-        thread.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      } catch (e) {
-        err.textContent = e instanceof Error ? e.message : 'Follow-up failed'; // draft stays in the box
-      } finally {
-        send.disabled = false;
-        send.textContent = 'Send';
-      }
-    }
-    send.addEventListener('click', ask);
-    box.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void ask(); }
-    });
+  function chipClass(qid: string) {
+    const r = state.results[qid];
+    if (r) return r.verdict;
+    return 'none';
+  }
+
+  function renderChips() {
+    $('chips').innerHTML = sections
+      .map((s, i) => {
+        const qid = s.dataset.qid!;
+        const r = state.results[qid];
+        const mark = r ? (VERDICT[r.verdict]?.mark ?? String(i + 1)) : '…';
+        return `<button type="button" class="chip ${chipClass(qid)}${i === cur ? ' cur' : ''}" data-go="${i}" aria-label="Question ${i + 1}${r ? ', ' + r.verdict : ', not graded'}">${i + 1}</button>`;
+      })
+      .join('');
+  }
+
+  function show(i: number, scroll = true) {
+    cur = Math.max(0, Math.min(sections.length - 1, i));
+    sections.forEach((s, k) => s.classList.toggle('active', k === cur));
+    $('counter').innerHTML = `Q${cur + 1} <i>/ ${total}</i>`;
+    backBtn.disabled = cur === 0;
+    nextBtn.innerHTML = cur === sections.length - 1 ? 'Submit' : 'Next <kbd>↵</kbd>';
+    renderSegs();
+    renderChips();
+    if (scroll) window.scrollTo({ top: 0 });
   }
 
   function renderAll() {
     const s = moduleScore(state, total);
+    const reviewing = Boolean(state.submittedAt);
+    document.body.classList.toggle('reviewing', reviewing);
+    $('focus-head').hidden = reviewing;
+    $('review-bar').hidden = !reviewing;
+    $('score-col').hidden = !reviewing;
+    $('stepbar').hidden = reviewing;
+
     for (const sec of sections) {
       const qid = sec.dataset.qid!;
       const err = state.errors?.[qid];
-      renderResult(sec, state.results[qid] ?? (err ? { error: err } : undefined));
-      ensureChat(sec, Boolean(state.results[qid]));
+      if (reviewing) {
+        renderResult(sec, state.results[qid] ?? (err ? { error: err } : grading ? 'pending' : { error: 'This question has not been graded.' }));
+      } else {
+        sec.querySelector('.result-slot')!.innerHTML = '';
+      }
     }
-    const submitted = Boolean(state.submittedAt) && s.graded === total;
-    setLocked(Boolean(state.submittedAt));
-    retakeBtn.hidden = !state.submittedAt;
-    submitBtn.hidden = submitted;
-    submitBtn.textContent = state.submittedAt && s.graded < total ? 'Retry grading' : 'Submit';
-    info.textContent = submitted
-      ? `Score: ${fmtScore(s.score)} / ${total}`
-      : `${s.answered} / ${total} answered`;
+    setLocked(reviewing);
 
-    if (submitted) {
-      const pct = s.score / total;
-      const counts = { correct: 0, partial: 0, incorrect: 0 } as Record<string, number>;
-      Object.values(state.results).forEach((r) => (counts[r.verdict] = (counts[r.verdict] ?? 0) + 1));
-      summary.hidden = false;
-      summary.innerHTML = `
-        <div class="score">${fmtScore(s.score)} / ${total}</div>
-        <p>${counts.correct} correct · ${counts.partial} partial · ${counts.incorrect} incorrect</p>
-        <p>${pct >= 0.8 ? 'Strong result. Move on to the next module.' : pct >= 0.5 ? 'Decent. Read the reference answers on the ones you missed before moving on.' : 'Worth revisiting. Read every reference answer, then retake this module.'}</p>`;
-    } else {
-      summary.hidden = true;
+    const missing = total - s.graded;
+    submitBtn.hidden = reviewing;
+    retakeBtn.hidden = !reviewing;
+    retryAllBtn.hidden = !(reviewing && missing > 0 && !grading);
+    retryAllBtn.textContent = `Retry ${missing} ungraded`;
+    $('info').textContent = reviewing ? '' : `${s.answered} answered`;
+
+    if (reviewing) {
+      $('score-big').textContent = grading && missing > 0 ? '…' : fmtScore(s.score);
+      $('score-sub').textContent = grading
+        ? `Grading ${s.graded} / ${total}`
+        : `/ ${total}${missing > 0 ? ` · ${missing} to retry` : ''}`;
     }
+    show(cur, false);
   }
 
+  /* ---------- Input handling ---------- */
+
   form.addEventListener('input', (e) => {
-    if ((e.target as HTMLElement).closest('[data-chat]')) return;
     if (grading || state.submittedAt) return;
     const sec = (e.target as HTMLElement).closest<HTMLElement>('section.q');
     if (!sec) return;
     touched = true;
     state.answers[sec.dataset.qid!] = readAnswer(sec);
     persist();
-    const s = moduleScore(state, total);
-    info.textContent = `${s.answered} / ${total} answered`;
+    $('info').textContent = `${moduleScore(state, total).answered} answered`;
+    renderSegs();
   });
 
-  // Tab inserts two spaces in code answers; Esc then Tab leaves the field (keyboard escape hatch).
+  // Tab inserts two spaces in code answers; Esc then Tab leaves the field.
   let escPressed = false;
   form.addEventListener('keydown', (e) => {
     const t = e.target;
@@ -278,6 +343,37 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
     }
     escPressed = false;
   });
+
+  document.addEventListener('keydown', (e) => {
+    if (dlg.open || !$('drawer').hidden) return;
+    if (e.metaKey || e.altKey) { if (!(e.metaKey && e.key === 'Enter')) return; }
+    const t = e.target as HTMLElement;
+    const reviewing = Boolean(state.submittedAt);
+    if (reviewing) {
+      if (t.closest('textarea, input')) return;
+      if (e.key === 'ArrowRight') show(cur + 1);
+      if (e.key === 'ArrowLeft') show(cur - 1);
+      return;
+    }
+    if (grading) return;
+    if (t instanceof HTMLTextAreaElement) {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); next_(); }
+      return;
+    }
+    const sec = sections[cur];
+    if (sec.dataset.type === 'mcq' && /^[1-6]$/.test(e.key)) {
+      const radios = sec.querySelectorAll<HTMLInputElement>('input[type=radio]');
+      const r = radios[Number(e.key) - 1];
+      if (r) { r.checked = true; r.dispatchEvent(new Event('input', { bubbles: true })); }
+      return;
+    }
+    if (e.key === 'Enter' && !(t instanceof HTMLButtonElement) && !(t instanceof HTMLAnchorElement)) {
+      e.preventDefault();
+      next_();
+    }
+  });
+
+  /* ---------- Grading ---------- */
 
   async function grade(sec: HTMLElement): Promise<void> {
     const qid = sec.dataset.qid!;
@@ -293,11 +389,8 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
       if (!res.ok) throw new Error(data.error || `Server error ${res.status}`);
       state.results[qid] = data as QResult;
       if (state.errors) delete state.errors[qid];
-      renderResult(sec, data);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Grading failed';
-      (state.errors ??= {})[qid] = message;
-      renderResult(sec, { error: message });
+      (state.errors ??= {})[qid] = err instanceof Error ? err.message : 'Grading failed';
     }
     persist();
   }
@@ -309,47 +402,55 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
     }));
   }
 
-  form.addEventListener('click', async (e) => {
-    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-retry]');
-    if (!btn || grading) return;
-    const sec = btn.closest<HTMLElement>('section.q')!;
+  async function gradeAll() {
     grading = true;
-    btn.disabled = true;
-    await grade(sec);
-    grading = false;
-    flushPush();
-    renderAll();
-  });
-
-  submitBtn.addEventListener('click', async () => {
-    if (grading) return;
-    for (const sec of sections) state.answers[sec.dataset.qid!] = readAnswer(sec);
-    const s = moduleScore(state, total);
-    if (!state.submittedAt && s.answered < total) {
-      const ok = confirm(`${total - s.answered} question(s) are unanswered and will score 0. Submit anyway?`);
-      if (!ok) return;
-    }
-    grading = true;
-    state.submittedAt = state.submittedAt ?? Date.now();
-    persist();
-    setLocked(true);
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Grading…';
+    retryAllBtn.hidden = true;
     const todo = sections.filter((sec) => !state.results[sec.dataset.qid!]);
-    let done = 0;
-    info.textContent = `Grading 0 / ${todo.length}…`;
+    renderAll();
     await runPool(todo, 3, async (sec) => {
       await grade(sec);
-      done++;
-      info.textContent = `Grading ${done} / ${todo.length}…`;
+      renderAll();
     });
     grading = false;
     submitBtn.disabled = false;
     persist();
     flushPush();
     renderAll();
-    summary.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
+  }
+
+  function startSubmit() {
+    for (const sec of sections) state.answers[sec.dataset.qid!] = readAnswer(sec);
+    state.submittedAt = state.submittedAt ?? Date.now();
+    persist();
+    cur = 0;
+    void gradeAll();
+  }
+
+  function requestSubmit() {
+    if (grading) return;
+    for (const sec of sections) state.answers[sec.dataset.qid!] = readAnswer(sec);
+    const blank = total - moduleScore(state, total).answered;
+    if (blank > 0) {
+      $('confirm-title').textContent = `Submit with ${blank} blank?`;
+      $('confirm-text').textContent = 'Blank answers score 0.';
+      dlg.showModal();
+    } else {
+      startSubmit();
+    }
+  }
+
+  function next_() {
+    if (cur < sections.length - 1) show(cur + 1);
+    else requestSubmit();
+  }
+
+  submitBtn.addEventListener('click', requestSubmit);
+  nextBtn.addEventListener('click', next_);
+  backBtn.addEventListener('click', () => show(cur - 1));
+  $('confirm-cancel').addEventListener('click', () => dlg.close());
+  $('confirm-ok').addEventListener('click', () => { dlg.close(); startSubmit(); });
+  retryAllBtn.addEventListener('click', () => { if (!grading) void gradeAll(); });
 
   retakeBtn.addEventListener('click', async () => {
     if (!confirm('Clear your answers and grades for this module and start again?')) return;
@@ -358,12 +459,139 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ moduleId: Number(moduleId) }),
     }).catch(() => {});
+    threads.clear();
     state = { ...emptyModule(), updatedAt: Date.now() };
     persist();
     writeAnswers();
+    cur = 0;
     renderAll();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
+
+  // Delegated clicks: segment/chip navigation, retry, reference toggle, ask Claude.
+  document.addEventListener('click', async (e) => {
+    const el = e.target as HTMLElement;
+    const go = el.closest<HTMLElement>('[data-go]');
+    if (go) { show(Number(go.dataset.go)); return; }
+    const sec = el.closest<HTMLElement>('section.q');
+    if (!sec) return;
+    if (el.closest('[data-ref]')) {
+      const box = sec.querySelector<HTMLElement>('.refbox');
+      if (box) box.hidden = !box.hidden;
+    } else if (el.closest('[data-ask]')) {
+      openChat(sec.dataset.qid!);
+    } else if (el.closest('[data-retry]') && !grading) {
+      grading = true;
+      await grade(sec);
+      grading = false;
+      flushPush();
+      renderAll();
+    }
+  });
+
+  /* ---------- Ask Claude drawer ---------- */
+
+  type Msg = { role: 'user' | 'assistant'; content: string };
+  const threads = new Map<string, Msg[]>();
+  let chatQid = '';
+  const drawer = $('drawer');
+  const backdrop = $('backdrop');
+  const dBody = $('drawer-body');
+  const dInput = $<HTMLTextAreaElement>('drawer-input');
+  const dSend = $<HTMLButtonElement>('drawer-send');
+  const dErr = $('drawer-err');
+
+  function drawThread() {
+    const msgs = threads.get(chatQid) ?? [];
+    dBody.replaceChildren(
+      ...msgs.map((m) => {
+        const d = document.createElement('div');
+        d.className = `msg ${m.role}`;
+        if (m.role === 'user') d.textContent = m.content; // learner text is never treated as HTML
+        else d.innerHTML = safeMd(m.content);
+        return d;
+      }),
+    );
+    if (!msgs.length) {
+      const hint = document.createElement('div');
+      hint.className = 'msg thinking';
+      hint.textContent = 'Ask about this question. Replies explain only; your score stays as graded.';
+      dBody.append(hint);
+    }
+    $('drawer-used').textContent = `${msgs.filter((m) => m.role === 'user').length} / 10 questions used`;
+    dBody.scrollTop = dBody.scrollHeight;
+  }
+
+  async function openChat(qid: string) {
+    chatQid = qid;
+    const n = sections.findIndex((s) => s.dataset.qid === qid) + 1;
+    $('drawer-kicker').textContent = `Q${n} · Ask Claude`;
+    dErr.textContent = '';
+    drawer.hidden = false;
+    backdrop.hidden = false;
+    drawThread();
+    dInput.focus();
+    if (!threads.has(qid)) {
+      dBody.textContent = 'Loading…';
+      try {
+        const res = await fetch(`/api/ask?questionId=${encodeURIComponent(qid)}`);
+        if (res.status === 401) { location.href = '/login'; return; }
+        const data = await res.json();
+        threads.set(qid, res.ok ? data.messages : []);
+        if (!res.ok) dErr.textContent = data.error || 'Could not load earlier messages';
+      } catch {
+        threads.set(qid, []);
+        dErr.textContent = 'Could not load earlier messages';
+      }
+      if (chatQid === qid) drawThread();
+    }
+  }
+
+  function closeChat() { drawer.hidden = true; backdrop.hidden = true; }
+
+  async function send() {
+    const message = dInput.value.trim();
+    if (!message || dSend.disabled) return;
+    const qid = chatQid;
+    dErr.textContent = '';
+    dSend.disabled = true;
+    dSend.textContent = '…';
+    const thread = threads.get(qid) ?? [];
+    thread.push({ role: 'user', content: message });
+    threads.set(qid, thread);
+    drawThread();
+    const wait = document.createElement('div');
+    wait.className = 'msg assistant thinking';
+    wait.textContent = 'Thinking…';
+    dBody.append(wait);
+    dBody.scrollTop = dBody.scrollHeight;
+    try {
+      const res = await fetch('/api/ask', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ questionId: qid, message }),
+      });
+      if (res.status === 401) { location.href = '/login'; return; }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Server error ${res.status}`);
+      threads.set(qid, data.messages);
+      dInput.value = '';
+    } catch (err) {
+      thread.pop(); // not saved on the server, so take it back out and keep the draft
+      dErr.textContent = err instanceof Error ? err.message : 'Follow-up failed';
+    } finally {
+      dSend.disabled = false;
+      dSend.textContent = 'Send';
+      if (chatQid === qid) drawThread();
+    }
+  }
+
+  dSend.addEventListener('click', send);
+  dInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); }
+  });
+  $('drawer-close').addEventListener('click', closeChat);
+  backdrop.addEventListener('click', closeChat);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !drawer.hidden) closeChat(); });
 
   window.addEventListener('pagehide', flushPush);
 

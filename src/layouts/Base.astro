@@ -1,7 +1,7 @@
 ---
 import '../styles/global.css';
-interface Props { title: string; bare?: boolean }
-const { title, bare = false } = Astro.props;
+interface Props { title: string; bare?: boolean; plain?: boolean }
+const { title, bare = false, plain = false } = Astro.props;
 const user = Astro.locals.user;
 ---
 <!doctype html>
@@ -11,6 +11,9 @@ const user = Astro.locals.user;
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;700&display=swap" />
     <title>{title} · Senior Dev Quiz</title>
   </head>
   <body data-user={user?.login ?? ''}>
@@ -32,9 +35,11 @@ const user = Astro.locals.user;
       </header>
     )}
     <main>
-      <div class="wrap">
-        <slot />
-      </div>
+      {plain ? <slot /> : (
+        <div class="wrap">
+          <slot />
+        </div>
+      )}
     </main>
   </body>
 </html>

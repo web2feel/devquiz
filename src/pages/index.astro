@@ -3,86 +3,127 @@ import Base from '../layouts/Base.astro';
 import { MODULES } from '../lib/content';
 
 const tracks = [...new Set(MODULES.map((m) => m.track))];
+const shortTrack = (t: string) => (t.startsWith('HTML') ? 'HTML, CSS and core JavaScript' : t.replace('(ES6+)', '').trim());
 const totalQuestions = MODULES.reduce((n, m) => n + m.questions.length, 0);
+const pad = (n: number) => String(n).padStart(2, '0');
 ---
 <Base title="Modules">
-  <h1>Your modules</h1>
-  <p class="lede">{MODULES.length} modules · {totalQuestions} questions. Answer all 10 in a module, then submit it to have Claude grade it.</p>
-
-  <div class="stats" aria-live="polite">
-    <div class="stat"><b id="stat-done">0</b><span>modules graded</span></div>
-    <div class="stat"><b id="stat-avg">–</b><span>average score</span></div>
-    <div class="stat"><b id="stat-answered">0</b><span>questions answered</span></div>
-  </div>
-
-  <p id="continue-wrap" hidden><a id="continue" class="btn btn-primary" href="/module/1">Continue</a></p>
-
-  {tracks.map((track) => (
-    <section>
-      <h2>{track}</h2>
-      <div class="grid">
-        {MODULES.filter((m) => m.track === track).map((m) => (
-          <a class="card" href={`/module/${m.id}`} data-module={m.id} data-total={m.questions.length}>
-            <span class="num">Module {m.id}</span>
-            <span class="title">{m.title}</span>
-            <span class="topics">{m.topics.join(' · ')}</span>
-            <span class="status">
-              <span class="pill" data-role="pill">Not started</span>
-              <span class="bar"><i data-role="bar"></i></span>
-            </span>
-          </a>
-        ))}
+  <section class="hero">
+    <div class="kicker" id="hero-kicker">Start · Module 01</div>
+    <h1 id="hero-title">{MODULES[0].title}</h1>
+    <div class="hero-row">
+      <a id="hero-cta" class="btn btn-primary" href="/module/1" style="min-height:52px;padding:0 26px;font-size:17px">Start <span aria-hidden="true">→</span></a>
+      <div class="hero-prog" id="hero-prog" hidden>
+        <div class="segs" id="hero-segs"></div>
+        <span id="hero-prog-text"></span>
       </div>
-    </section>
-  ))}
+    </div>
+    <div class="numbers" aria-live="polite">
+      <div><b id="stat-done">0</b><span>Graded</span></div>
+      <div><b id="stat-avg">–</b><span>Average</span></div>
+      <div><b><span id="stat-answered">0</span><i>/{totalQuestions}</i></b><span>Answered</span></div>
+    </div>
+  </section>
+
+  <section class="map" aria-label="All modules">
+    <div class="label">All modules</div>
+    {tracks.map((track) => (
+      <div class="track">
+        <div class="track-name">{shortTrack(track)}</div>
+        <div class="tiles">
+          {MODULES.filter((m) => m.track === track).map((m) => (
+            <button
+              type="button"
+              class="tile"
+              data-module={m.id}
+              data-total={m.questions.length}
+              data-title={m.title}
+              data-topics={m.topics.join(' · ')}
+              aria-label={`Module ${m.id}: ${m.title}`}
+            >{pad(m.id)}</button>
+          ))}
+        </div>
+      </div>
+    ))}
+
+    <div class="detail">
+      <div class="detail-text">
+        <div class="label" id="detail-label"></div>
+        <h3 id="detail-title"></h3>
+        <p id="detail-topics"></p>
+      </div>
+      <a id="detail-open" class="btn" href="/module/1">Open <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
 </Base>
 
 <script>
   import { loadLocal, sync, moduleScore, fmtScore, type Progress } from '../scripts/progress';
 
-  function render(p: Progress) {
-    let done = 0;
-    let sum = 0;
-    let answeredTotal = 0;
-    let next: string | null = null;
-    document.querySelectorAll<HTMLAnchorElement>('.card[data-module]').forEach((card) => {
-      const id = card.dataset.module!;
-      const total = Number(card.dataset.total);
-      const m = p.modules[id];
-      const s = moduleScore(m, total);
-      answeredTotal += s.answered;
-      const pill = card.querySelector<HTMLElement>('[data-role=pill]')!;
-      const bar = card.querySelector<HTMLElement>('[data-role=bar]')!;
-      pill.className = 'pill';
-      if (m?.submittedAt && s.graded === total) {
-        done++;
-        sum += s.score / total;
-        const pct = s.score / total;
-        pill.textContent = `${fmtScore(s.score)} / ${total}`;
-        pill.classList.add(pct >= 0.8 ? 'good' : pct >= 0.5 ? 'mid' : 'bad');
-        bar.style.width = `${pct * 100}%`;
-      } else if (s.answered > 0) {
-        pill.textContent = `${s.answered} / ${total} answered`;
-        bar.style.width = `${(s.answered / total) * 100}%`;
-        next ??= id;
-      } else {
-        pill.textContent = 'Not started';
-        bar.style.width = '0';
-        if (!next && !(m?.submittedAt)) next = id;
-      }
-    });
-    document.getElementById('stat-done')!.textContent = String(done);
-    document.getElementById('stat-avg')!.textContent = done ? `${Math.round((sum / done) * 100)}%` : '–';
-    document.getElementById('stat-answered')!.textContent = String(answeredTotal);
-    const wrap = document.getElementById('continue-wrap')!;
-    if (next) {
-      const link = document.getElementById('continue') as HTMLAnchorElement;
-      link.href = `/module/${next}`;
-      link.textContent = `Continue with module ${next}`;
-      wrap.hidden = false;
+  const tiles = [...document.querySelectorAll<HTMLButtonElement>('.tile[data-module]')];
+  const $ = (id: string) => document.getElementById(id)!;
+  const pad = (s: string | number) => String(s).padStart(2, '0');
+  let selected: string | null = null;
+
+  function status(p: Progress, id: string, total: number) {
+    const m = p.modules[id];
+    const s = moduleScore(m, total);
+    if (m?.submittedAt && s.graded === total) {
+      const pct = s.score / total;
+      return { kind: 'done' as const, pct, s, text: `${fmtScore(s.score)} / ${total}`, cls: pct >= 0.8 ? 'good' : pct >= 0.5 ? 'mid' : 'bad' };
     }
+    if (s.answered > 0) return { kind: 'doing' as const, pct: s.answered / total, s, text: `${s.answered} / ${total} answered`, cls: 'doing' };
+    return { kind: 'todo' as const, pct: 0, s, text: 'Not started', cls: '' };
   }
 
-  render(loadLocal());
-  sync().then(render);
+  function select(p: Progress, id: string) {
+    selected = id;
+    const t = tiles.find((x) => x.dataset.module === id)!;
+    tiles.forEach((x) => x.classList.toggle('sel', x === t));
+    const st = status(p, id, Number(t.dataset.total));
+    $('detail-label').textContent = `Module ${pad(id)} · ${st.text}`;
+    $('detail-title').textContent = t.dataset.title ?? '';
+    $('detail-topics').textContent = t.dataset.topics ?? '';
+    ($('detail-open') as HTMLAnchorElement).href = `/module/${id}`;
+  }
+
+  function render(p: Progress) {
+    let done = 0, sum = 0, answered = 0;
+    let next: string | null = null;
+    for (const t of tiles) {
+      const id = t.dataset.module!;
+      const total = Number(t.dataset.total);
+      const st = status(p, id, total);
+      answered += st.s.answered;
+      t.className = `tile ${st.cls}${id === selected ? ' sel' : ''}`.trim();
+      if (st.kind === 'done') { done++; sum += st.pct; }
+      else if (!next && (st.kind === 'doing' || !p.modules[id]?.submittedAt)) next = id;
+    }
+    $('stat-done').textContent = String(done);
+    $('stat-avg').textContent = done ? `${Math.round((sum / done) * 100)}%` : '–';
+    $('stat-answered').textContent = String(answered);
+
+    const cur = next ?? tiles[tiles.length - 1].dataset.module!;
+    const ct = tiles.find((x) => x.dataset.module === cur)!;
+    const total = Number(ct.dataset.total);
+    const st = status(p, cur, total);
+    $('hero-kicker').textContent = `${st.kind === 'doing' ? 'Continue' : 'Start'} · Module ${pad(cur)}`;
+    $('hero-title').textContent = ct.dataset.title ?? '';
+    const cta = $('hero-cta') as HTMLAnchorElement;
+    cta.href = `/module/${cur}`;
+    cta.firstChild!.textContent = st.kind === 'doing' ? 'Resume ' : 'Start ';
+    const prog = $('hero-prog');
+    prog.hidden = st.kind !== 'doing';
+    if (st.kind === 'doing') {
+      $('hero-segs').innerHTML = Array.from({ length: total }, (_, i) => `<span class="seg${i < st.s.answered ? ' on' : ''}"></span>`).join('');
+      $('hero-prog-text').textContent = `${st.s.answered} / ${total} answered`;
+    }
+    if (!selected) select(p, cur);
+    else select(p, selected);
+  }
+
+  let progress = loadLocal();
+  tiles.forEach((t) => t.addEventListener('click', () => select(progress, t.dataset.module!)));
+  render(progress);
+  sync().then((p) => { progress = p; render(p); });
 </script>

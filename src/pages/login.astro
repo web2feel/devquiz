@@ -11,8 +11,9 @@ const messages: Record<string, string> = {
 const error = Astro.url.searchParams.get('error');
 const message = error ? messages[error] ?? 'Sign-in failed.' : null;
 ---
-<Base title="Sign in" bare>
+<Base title="Sign in" bare plain>
   <div class="login">
+    <div class="kicker">Practice quiz</div>
     <h1>Senior Dev Quiz</h1>
     <p class="lede">200 senior-level questions on HTML, CSS, JavaScript and React, graded by Claude.</p>
     <a class="btn btn-primary" href="/api/auth/login">
