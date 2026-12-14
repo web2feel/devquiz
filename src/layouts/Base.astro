@@ -21,6 +21,7 @@ const user = Astro.locals.user;
       <header class="topbar">
         <div class="wrap">
           <a class="brand" href="/">Dev Quiz</a>
+          <a class="navlink" href="/gotchas" aria-current={Astro.url.pathname === '/gotchas' ? 'page' : undefined}>Gotchas</a>
           <span class="spacer"></span>
           {user && (
             <div class="user">

@@ -1,0 +1,10 @@
+---
+import Base from '../layouts/Base.astro';
+import { renderMarkdown } from '../lib/content';
+import src from '../data/gotchas.md?raw';
+
+const html = renderMarkdown(src);
+---
+<Base title="Gotcha sheet">
+  <article class="doc" set:html={html} />
+</Base>
