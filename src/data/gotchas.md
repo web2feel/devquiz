@@ -153,13 +153,19 @@ typeof null → "object"      typeof NaN → "number"      0.1 + 0.2 !== 0.3
 
 ## HTML and accessibility
 
+### Elements, forms and images
+
 - Use real elements: `<button>` for actions, `<a href>` for navigation. A clickable `div` has no keyboard, role or focus.
 - A `<button>` inside a `<form>` defaults to `type="submit"`. Set `type="button"` when you don't want a submit.
 - Every input needs a label: `<label for="id">` or wrapping. A placeholder is not a label.
 - `alt` text describes purpose. Use `alt=""` for decorative images, never leave the attribute off.
+### ARIA and focus
+
 - **First rule of ARIA**: use a native element if one exists. Bad ARIA is worse than none. Use `aria-label` when there is no visible text, `aria-live` for dynamic updates, `aria-expanded` for toggles.
 - Never use a positive `tabindex`. `0` joins the tab order and `-1` is focusable only by script.
 - Modals: move focus in, **trap** it, close on Esc, and **return focus** to the trigger.
+### Structure, contrast and loading
+
 - Contrast (WCAG AA): **4.5:1** for normal text, **3:1** for large text and UI components. Don't use colour as the only signal.
 - Headings go in order and describe structure, not size. Use landmarks (`header`, `nav`, `main`, `footer`).
 - Scripts: `defer` runs in order after parsing. `async` runs when downloaded, in any order. `type="module"` is deferred by default.
@@ -170,13 +176,19 @@ typeof null → "object"      typeof NaN → "number"      0.1 + 0.2 !== 0.3
 
 ## Browser, network, security, build
 
+### Storage, CORS and XSS
+
 - `localStorage` persists with no expiry and is readable by any script (so XSS can steal tokens). `sessionStorage` is per tab. **HttpOnly cookies** can't be read by JS. Set `Secure` and `SameSite` too, which also helps against CSRF.
 - **CORS** is enforced by the browser, not the server. It doesn't protect your API from other clients. Non-simple requests (JSON `Content-Type`, custom headers, `PUT`/`DELETE`) trigger a **preflight** `OPTIONS`. `*` can't be used with credentials.
 - XSS: never inject untrusted HTML (`dangerouslySetInnerHTML`, `innerHTML`). React escapes text by default. Add a CSP.
 - **Anything in a client bundle is public**: `VITE_*` and `PUBLIC_*` env vars are shipped to the browser. Keep secrets on the server.
+### Events and performance
+
 - Debounce waits until activity stops (search box). Throttle caps the rate (scroll, resize).
 - Event delegation uses bubbling: one listener on the parent, check `event.target`. `stopPropagation` and `preventDefault` do different things.
 - Core Web Vitals: **LCP** (loading), **INP** (interaction, replaced FID), **CLS** (layout shift). Reserve image space to avoid CLS.
+### Build and deploy
+
 - Cache hashed asset filenames forever and don't cache the HTML. A single-page app needs a fallback rewrite to `index.html`.
 - Tree shaking needs ES modules with no side effects. Source maps help debugging but leave them off the public deploy if they expose source.
 
@@ -184,37 +196,60 @@ typeof null → "object"      typeof NaN → "number"      0.1 + 0.2 !== 0.3
 
 ## 12 predict-the-output drills
 
-Cover the answers and say the result before reading it.
+Say the result before you reveal it.
 
-1. `console.log(typeof null, typeof undefined, typeof NaN)`  
-   `"object" "undefined" "number"`
-2. `[1,2,3].map(n => { n * 2 })`  
-   `[undefined, undefined, undefined]` (no `return`)
-3. `0 || 'a'`, `0 ?? 'a'`, `'' ?? 'a'`  
-   `'a'`, `0`, `''`
+1. `console.log(typeof null, typeof undefined, typeof NaN)`
+
+   > `"object" "undefined" "number"`
+
+2. `[1,2,3].map(n => { n * 2 })`
+
+   > `[undefined, undefined, undefined]`, because there is no `return`.
+
+3. `0 || 'a'`, `0 ?? 'a'`, `'' ?? 'a'`
+
+   > `'a'`, `0`, `''`
+
 4. ```js
    for (var i = 0; i < 3; i++) setTimeout(() => console.log(i))
    ```
-   `3 3 3`
+
+   > `3 3 3`, because `var` shares one binding.
+
 5. ```js
    async function f() { console.log(1); await null; console.log(2) }
    f(); console.log(3)
    ```
-   `1 3 2`
-6. `const a = [1,2,3]; const b = a; b.push(4); a.length`  
-   `4` (same reference)
-7. `[..."ab"].concat([..."cd"]).join('-')`  
-   `a-b-c-d`
+
+   > `1 3 2`
+
+6. `const a = [1,2,3]; const b = a; b.push(4); a.length`
+
+   > `4`, because both names point to the same array.
+
+7. `[..."ab"].concat([..."cd"]).join('-')`
+
+   > `a-b-c-d`
+
 8. ```js
    const o = { n: 1, get() { return () => this.n } }
    const g = o.get(); g()
    ```
-   `1` (the arrow captured `this` from `get`)
-9. In React: `onClick={() => { setN(n+1); setN(n+1) }}` with `n = 0`  
-   `n` becomes `1`
-10. `useEffect(() => { setX(obj) }, [obj])` where `obj` is built in render  
-    Infinite loop (new reference each render)
-11. `{items.length && <List />}` with `items = []`  
-    Renders `0`
-12. `.a { color: red }` after `#b .a { color: blue }`, element matches both  
-    Blue (higher specificity beats later order)
+
+   > `1`, because the arrow captured `this` from `get`.
+
+9. In React: `onClick={() => { setN(n+1); setN(n+1) }}` with `n = 0`
+
+   > `n` becomes `1`. Use the updater form to get 2.
+
+10. `useEffect(() => { setX(obj) }, [obj])` where `obj` is built in render
+
+    > Infinite loop: a new reference on every render.
+
+11. `{items.length && <List />}` with `items = []`
+
+    > Renders a literal `0`.
+
+12. `.a { color: red }` after `#b .a { color: blue }`, and the element matches both
+
+    > Blue: higher specificity beats later order.

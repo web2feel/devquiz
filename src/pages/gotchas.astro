@@ -1,10 +1,57 @@
 ---
 import Base from '../layouts/Base.astro';
 import { renderMarkdown } from '../lib/content';
+import { parseGotchas } from '../lib/gotchas';
 import src from '../data/gotchas.md?raw';
 
-const html = renderMarkdown(src);
+const g = parseGotchas(src);
+const pad = (n: number) => String(n).padStart(2, '0');
+// Short label for the jump bar: "12 predict-the-output drills" -> "Drills"
+const label = (t: string) => (/drills/i.test(t) ? 'Drills' : t.split(/,| and /)[0]);
 ---
 <Base title="Gotcha sheet">
-  <article class="doc" set:html={html} />
+  <div class="gotchas">
+    <header class="g-head">
+      <h1>{g.title}</h1>
+      <p set:html={renderMarkdown(g.intro).replace(/^<p>|<\/p>\s*$/g, '')} />
+    </header>
+
+    <nav class="g-nav" aria-label="Sections">
+      {g.sections.map((s) => <a href={`#${s.id}`}>{label(s.title)}</a>)}
+    </nav>
+
+    {g.sections.map((s, i) => (
+      <section class="g-section" id={s.id}>
+        <div class="g-kicker">{pad(i + 1)}</div>
+        <h2>{s.title}</h2>
+        {s.intro && <div class="g-intro" set:html={renderMarkdown(s.intro)} />}
+
+        {s.cards.length > 0 && (
+          <div class="g-grid">
+            {s.cards.map((c) => (
+              <article class="g-card">
+                <h3>{c.title}</h3>
+                <div class="g-body" set:html={renderMarkdown(c.md)} />
+              </article>
+            ))}
+          </div>
+        )}
+
+        {s.drills.length > 0 && (
+          <div class="g-drills">
+            {s.drills.map((d, n) => (
+              <details class="g-drill">
+                <summary>
+                  <span class="g-num">{pad(n + 1)}</span>
+                  <span class="g-q" set:html={renderMarkdown(d.q)} />
+                  <span class="g-reveal" aria-hidden="true">Reveal</span>
+                </summary>
+                <div class="g-a" set:html={renderMarkdown(d.a)} />
+              </details>
+            ))}
+          </div>
+        )}
+      </section>
+    ))}
+  </div>
 </Base>
